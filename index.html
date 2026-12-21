@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090d16">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Agenda Bizkaia">
+  <meta name="format-detection" content="telephone=no">
+  <title>Agenda Bizkaia · Ocio y Cultura</title>
+  <link rel="stylesheet" href="./agenda.css">
+</head>
+<body>
+  <div class="agenda-shell">
+    <header class="agenda-header">
+      <div class="agenda-top">
+        <div class="agenda-title-wrap">
+          <div>
+            <h1>Agenda Bizkaia</h1>
+            <p class="agenda-sub" id="agendaSubtitle">Cargando planes culturales...</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="search-row">
+        <input type="search" id="searchInput" class="search-input" placeholder="Buscar evento, municipio, teatro..." autocomplete="off">
+        <button type="button" id="clearSearchBtn" class="clear-btn hidden" aria-label="Limpiar búsqueda">✕</button>
+      </div>
+
+      <div class="chip-row" id="whenChips" role="tablist" aria-label="Día"></div>
+
+      <div class="chip-row" id="slotChips" aria-label="Zona y franja horaria">
+        <button type="button" class="chip" data-zone="near" aria-pressed="false">📍 Cerca</button>
+        <button type="button" class="chip" data-zone="car" aria-pressed="false">🚗 Coche</button>
+        <span class="chip-sep" aria-hidden="true"></span>
+        <button type="button" class="chip" data-slot="morning" aria-pressed="false">🌅 Mañana</button>
+        <button type="button" class="chip" data-slot="afternoon" aria-pressed="false">☀️ Tarde</button>
+        <button type="button" class="chip" data-slot="night" aria-pressed="false">🌙 Noche</button>
+      </div>
+
+      <div class="chip-row" id="categoryChips" aria-label="Categoría"></div>
+    </header>
+
+    <main class="agenda-main" id="agendaList">
+      <div class="empty-state">Cargando agenda de Bizkaia...</div>
+    </main>
+  </div>
+
+  <script type="module" src="./agenda.js"></script>
+</body>
+</html>
