@@ -174,6 +174,10 @@ function isTemporalFilterActive() {
   return state.when === "today" || state.when === "upcoming" || state.when.startsWith("day:");
 }
 
+function isGuidedTourItem(item) {
+  return item.category === "Visitas Guiadas" || item.has_guided_tour === true;
+}
+
 function filteredItems() {
   const today = todayIso();
   const q = normalizeStr(state.query.trim());
@@ -182,7 +186,11 @@ function filteredItems() {
     if (!matchesWhen(item, today)) return false;
     if (!matchesZone(item)) return false;
     if (!matchesSlot(item)) return false;
-    if (state.category !== "all" && item.category !== state.category) return false;
+    if (state.category === "Visitas Guiadas") {
+      if (!isGuidedTourItem(item)) return false;
+    } else if (state.category !== "all" && item.category !== state.category) {
+      return false;
+    }
     if (q) {
       const hay = normalizeStr(`${item.title} ${item.location} ${item.description} ${item.category} ${item.source}`);
       if (!hay.includes(q)) return false;
@@ -224,7 +232,13 @@ function renderCategoryChips() {
 
   const counts = {};
   for (const item of base) counts[item.category] = (counts[item.category] || 0) + 1;
-  const orderedCats = [...state.categories];
+  const guidedCount = base.filter(isGuidedTourItem).length;
+  counts["Visitas Guiadas"] = guidedCount;
+
+  const orderedCats = [
+    "Visitas Guiadas",
+    ...state.categories.filter((c) => c !== "Visitas Guiadas"),
+  ];
   for (const cName of Object.keys(counts)) {
     if (!orderedCats.includes(cName)) orderedCats.push(cName);
   }
@@ -232,10 +246,12 @@ function renderCategoryChips() {
   let html = `<button type="button" class="chip ${state.category === "all" ? "active" : ""}" data-cat="all">Todas (${base.length})</button>`;
   for (const cat of orderedCats) {
     const c = counts[cat] || 0;
-    if (c === 0 && state.category !== cat) continue;
+    if (c === 0 && cat !== "Visitas Guiadas" && state.category !== cat) continue;
     const ico = CATEGORY_ICONS[cat] || "✨";
-    const shortName = cat.split("&")[0].trim();
-    html += `<button type="button" class="chip ${state.category === cat ? "active" : ""}" data-cat="${escapeHtml(cat)}">${ico} ${escapeHtml(shortName)} (${c})</button>`;
+    const isGuided = cat === "Visitas Guiadas";
+    const shortName = isGuided ? "Visitas Guiadas" : cat.split("&")[0].trim();
+    const cls = `chip${isGuided ? " chip-guided" : ""}${state.category === cat ? " active" : ""}`;
+    html += `<button type="button" class="${cls}" data-cat="${escapeHtml(cat)}">${ico} ${escapeHtml(shortName)} (${c})</button>`;
   }
   els.catChips.innerHTML = html;
 }
@@ -267,8 +283,34 @@ function renderList() {
   const updLabel = state.updatedAt ? ` · Act. ${state.updatedAt.slice(0, 10)}` : "";
   els.subtitle.textContent = `${items.length} planes${updLabel}`;
 
+  const qNorm = normalizeStr(state.query.trim());
+  let atempGuidedCount = 0;
+  if (state.category === "Visitas Guiadas" && isTemporalFilterActive()) {
+    atempGuidedCount = state.atemporales.filter((it) => {
+      if (!isGuidedTourItem(it)) return false;
+      if (!matchesZone(it)) return false;
+      if (qNorm) {
+        const hay = normalizeStr(`${it.title} ${it.location} ${it.description} ${it.category} ${it.source}`);
+        if (!hay.includes(qNorm)) return false;
+      }
+      return true;
+    }).length;
+  }
+  const guidedCtaHtml = atempGuidedCount > 0
+    ? `<div class="guided-cta-wrap"><button type="button" class="guided-cta-btn" id="showAllGuidedBtn">🧭 Ver también las ${atempGuidedCount} visitas guiadas permanentes / con reserva ♾️</button></div>`
+    : "";
+
   if (!items.length) {
-    els.list.innerHTML = `<div class="empty-state">No hay planes con esos filtros.<br>Prueba a quitar la franja horaria, cambiar entre Cerca/Coche o limpiar la búsqueda.</div>`;
+    els.list.innerHTML = `<div class="empty-state">No hay planes con esos filtros.<br>Prueba a quitar la franja horaria, cambiar entre Cerca/Coche o limpiar la búsqueda.${guidedCtaHtml}</div>`;
+    const ctaEmpty = document.getElementById("showAllGuidedBtn");
+    if (ctaEmpty) {
+      ctaEmpty.addEventListener("click", () => {
+        state.when = "all";
+        state.limit = 80;
+        renderWhenChips();
+        renderList();
+      });
+    }
     return;
   }
 
@@ -298,6 +340,7 @@ function renderList() {
           <span class="date-badge ${badge.cls}">${escapeHtml(badge.label)}</span>
           <div class="card-top-right">
             ${travelBadge ? `<span class="travel-pill">${escapeHtml(travelBadge)}</span>` : ""}
+            ${item.category !== "Visitas Guiadas" && item.has_guided_tour ? `<span class="cat-ico-pill guided-pill" title="Incluye visitas guiadas">🧭 Guiada</span>` : ""}
             <span class="cat-ico-pill" title="${escapeHtml(item.category)}">${ico}</span>
           </div>
         </div>
@@ -322,7 +365,16 @@ function renderList() {
     ? `<div class="load-more-wrap"><button type="button" class="action-pill" id="loadMoreBtn">Mostrar más (${items.length - state.limit} restantes)</button></div>`
     : "";
 
-  els.list.innerHTML = parts.join("") + moreBtn;
+  els.list.innerHTML = parts.join("") + guidedCtaHtml + moreBtn;
+  const ctaBtn = document.getElementById("showAllGuidedBtn");
+  if (ctaBtn) {
+    ctaBtn.addEventListener("click", () => {
+      state.when = "all";
+      state.limit = 80;
+      renderWhenChips();
+      renderList();
+    });
+  }
   const loadBtn = document.getElementById("loadMoreBtn");
   if (loadBtn) {
     loadBtn.addEventListener("click", () => {
