@@ -284,6 +284,33 @@ function renderList() {
   els.subtitle.textContent = `${items.length} planes${updLabel}`;
 
   const qNorm = normalizeStr(state.query.trim());
+  const isSingleDay = state.when === "today" || state.when.startsWith("day:");
+  let regularForDay = [];
+  if (state.category === "Visitas Guiadas" && isSingleDay) {
+    const targetIso = state.when === "today" ? today : state.when.slice(4);
+    const mmdd = targetIso.slice(5);
+    if (!["12-25", "01-01", "01-06"].includes(mmdd)) {
+      const dow = new Date(`${targetIso}T12:00:00`).getDay();
+      const existingNorms = items.map((x) => normalizeStr(`${x.title} ${x.location}`));
+      regularForDay = state.atemporales.filter((it) => {
+        if (!isGuidedTourItem(it)) return false;
+        if (!Array.isArray(it.weekdays) || !it.weekdays.includes(dow)) return false;
+        if (!matchesZone(it)) return false;
+        if (state.slot !== "all" && extractHourMinutes(it) !== null && !matchesSlot(it)) return false;
+        if (qNorm) {
+          const hay = normalizeStr(`${it.title} ${it.location} ${it.description} ${it.category} ${it.source}`);
+          if (!hay.includes(qNorm)) return false;
+        }
+        const itKey = normalizeStr(it.title);
+        const dup = existingNorms.some((ex) => {
+          const words = itKey.split(/\s+/).filter((w) => w.length > 4);
+          return words.length >= 2 && words.filter((w) => ex.includes(w)).length >= Math.min(3, words.length);
+        });
+        return !dup;
+      });
+    }
+  }
+
   let atempGuidedCount = 0;
   if (state.category === "Visitas Guiadas" && isTemporalFilterActive()) {
     atempGuidedCount = state.atemporales.filter((it) => {
@@ -300,41 +327,14 @@ function renderList() {
     ? `<div class="guided-cta-wrap"><button type="button" class="guided-cta-btn" id="showAllGuidedBtn">🧭 Ver también las ${atempGuidedCount} visitas guiadas permanentes / con reserva ♾️</button></div>`
     : "";
 
-  if (!items.length) {
-    els.list.innerHTML = `<div class="empty-state">No hay planes con esos filtros.<br>Prueba a quitar la franja horaria, cambiar entre Cerca/Coche o limpiar la búsqueda.${guidedCtaHtml}</div>`;
-    const ctaEmpty = document.getElementById("showAllGuidedBtn");
-    if (ctaEmpty) {
-      ctaEmpty.addEventListener("click", () => {
-        state.when = "all";
-        state.limit = 80;
-        renderWhenChips();
-        renderList();
-      });
-    }
-    return;
-  }
-
-  const visible = items.slice(0, state.limit);
-  const groupByCat = isTemporalFilterActive() && state.category === "all";
-  let lastCat = null;
-  const parts = [];
-
-  visible.forEach((item, idx) => {
+  const renderCardHtml = (item, descId) => {
     const ico = CATEGORY_ICONS[item.category] || "✨";
-    if (groupByCat && item.category !== lastCat) {
-      lastCat = item.category;
-      const catCount = items.filter((x) => x.category === item.category).length;
-      parts.push(`<div class="cat-group-header">${ico} ${escapeHtml(item.category)} <span>(${catCount})</span></div>`);
-    }
-
     const badge = dateBadgeMeta(item, today, tomorrow);
     const { venue, muni } = splitVenueAndMuni(item.location);
     const travelBadge = formatTravelBadge(item);
     const mapHref = `https://maps.apple.com/?q=${encodeURIComponent(item.location || "Bizkaia")}`;
     const webHref = item.url && item.url.startsWith("http") ? item.url : "#";
-    const descId = `desc-${idx}`;
-
-    parts.push(`
+    return `
       <article class="event-card">
         <div class="card-top-row">
           <span class="date-badge ${badge.cls}">${escapeHtml(badge.label)}</span>
@@ -358,8 +358,47 @@ function renderList() {
           </div>
         </div>
       </article>
-    `);
+    `;
+  };
+
+  if (!items.length && !regularForDay.length) {
+    els.list.innerHTML = `<div class="empty-state">No hay planes con esos filtros.<br>Prueba a quitar la franja horaria, cambiar entre Cerca/Coche o limpiar la búsqueda.${guidedCtaHtml}</div>`;
+    const ctaEmpty = document.getElementById("showAllGuidedBtn");
+    if (ctaEmpty) {
+      ctaEmpty.addEventListener("click", () => {
+        state.when = "all";
+        state.limit = 80;
+        renderWhenChips();
+        renderList();
+      });
+    }
+    return;
+  }
+
+  const totalShown = items.length + regularForDay.length;
+  els.subtitle.textContent = `${totalShown} planes${updLabel}`;
+
+  const visible = items.slice(0, state.limit);
+  const groupByCat = isTemporalFilterActive() && state.category === "all";
+  let lastCat = null;
+  const parts = [];
+
+  visible.forEach((item, idx) => {
+    const ico = CATEGORY_ICONS[item.category] || "✨";
+    if (groupByCat && item.category !== lastCat) {
+      lastCat = item.category;
+      const catCount = items.filter((x) => x.category === item.category).length;
+      parts.push(`<div class="cat-group-header">${ico} ${escapeHtml(item.category)} <span>(${catCount})</span></div>`);
+    }
+    parts.push(renderCardHtml(item, `desc-${idx}`));
   });
+
+  if (regularForDay.length) {
+    parts.push(`<div class="cat-group-header">♾️ Visitas guiadas regulares abiertas este día <span>(${regularForDay.length})</span></div>`);
+    regularForDay.forEach((item, idx) => {
+      parts.push(renderCardHtml(item, `desc-reg-${idx}`));
+    });
+  }
 
   const moreBtn = items.length > state.limit
     ? `<div class="load-more-wrap"><button type="button" class="action-pill" id="loadMoreBtn">Mostrar más (${items.length - state.limit} restantes)</button></div>`
