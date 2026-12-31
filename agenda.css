@@ -570,3 +570,15 @@ html, body {
   font-weight: 600;
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
 }
+
+.chip-market {
+  border-color: rgba(251, 146, 60, 0.48);
+  background: rgba(249, 115, 22, 0.14);
+  color: #fed7aa;
+}
+
+.chip-market.active {
+  background: linear-gradient(135deg, #ea580c, #d97706);
+  border-color: rgba(251, 146, 60, 0.85);
+  color: #fff;
+}
