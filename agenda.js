@@ -5,6 +5,7 @@ const CATEGORY_ICONS = {
   "Danza & Circo": "🎪",
   "Cine & Cineclub": "🎬",
   "Visitas Guiadas": "🧭",
+  "Mercadillos": "🛍️",
   "Exposiciones": "🖼️",
   "Patrimonio & Museos": "🏰",
   "Charlas & Talleres": "📚",
@@ -12,7 +13,7 @@ const CATEGORY_ICONS = {
   "Naturaleza & Senderismo": "🥾",
   "Naturaleza & Voluntariado": "🌱",
   "Ciencia & Astronomía": "🔭",
-  "Ferias & Mercados": "🛍️",
+  "Ferias & Mercados": "🎪",
 };
 
 const WEEKDAYS_SHORT = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
@@ -237,7 +238,8 @@ function renderCategoryChips() {
 
   const orderedCats = [
     "Visitas Guiadas",
-    ...state.categories.filter((c) => c !== "Visitas Guiadas"),
+    "Mercadillos",
+    ...state.categories.filter((c) => c !== "Visitas Guiadas" && c !== "Mercadillos"),
   ];
   for (const cName of Object.keys(counts)) {
     if (!orderedCats.includes(cName)) orderedCats.push(cName);
@@ -246,11 +248,12 @@ function renderCategoryChips() {
   let html = `<button type="button" class="chip ${state.category === "all" ? "active" : ""}" data-cat="all">Todas (${base.length})</button>`;
   for (const cat of orderedCats) {
     const c = counts[cat] || 0;
-    if (c === 0 && cat !== "Visitas Guiadas" && state.category !== cat) continue;
+    if (c === 0 && cat !== "Visitas Guiadas" && cat !== "Mercadillos" && state.category !== cat) continue;
     const ico = CATEGORY_ICONS[cat] || "✨";
     const isGuided = cat === "Visitas Guiadas";
-    const shortName = isGuided ? "Visitas Guiadas" : cat.split("&")[0].trim();
-    const cls = `chip${isGuided ? " chip-guided" : ""}${state.category === cat ? " active" : ""}`;
+    const isMarket = cat === "Mercadillos";
+    const shortName = isGuided ? "Visitas Guiadas" : isMarket ? "Mercadillos" : cat.split("&")[0].trim();
+    const cls = `chip${isGuided ? " chip-guided" : isMarket ? " chip-market" : ""}${state.category === cat ? " active" : ""}`;
     html += `<button type="button" class="${cls}" data-cat="${escapeHtml(cat)}">${ico} ${escapeHtml(shortName)} (${c})</button>`;
   }
   els.catChips.innerHTML = html;
@@ -286,14 +289,21 @@ function renderList() {
   const qNorm = normalizeStr(state.query.trim());
   const isSingleDay = state.when === "today" || state.when.startsWith("day:");
   let regularForDay = [];
-  if (state.category === "Visitas Guiadas" && isSingleDay) {
+  let regularHeaderLabel = "♾️ Visitas guiadas regulares abiertas este día";
+  if ((state.category === "Visitas Guiadas" || state.category === "Mercadillos") && isSingleDay) {
     const targetIso = state.when === "today" ? today : state.when.slice(4);
     const mmdd = targetIso.slice(5);
     if (!["12-25", "01-01", "01-06"].includes(mmdd)) {
       const dow = new Date(`${targetIso}T12:00:00`).getDay();
       const existingNorms = items.map((x) => normalizeStr(`${x.title} ${x.location}`));
+      const isMarketCat = state.category === "Mercadillos";
+      if (isMarketCat) regularHeaderLabel = "🛍️ Mercadillos habituales abiertos este día";
       regularForDay = state.atemporales.filter((it) => {
-        if (!isGuidedTourItem(it)) return false;
+        if (isMarketCat) {
+          if (it.category !== "Mercadillos") return false;
+        } else {
+          if (!isGuidedTourItem(it)) return false;
+        }
         if (!Array.isArray(it.weekdays) || !it.weekdays.includes(dow)) return false;
         if (!matchesZone(it)) return false;
         if (state.slot !== "all" && extractHourMinutes(it) !== null && !matchesSlot(it)) return false;
@@ -312,6 +322,7 @@ function renderList() {
   }
 
   let atempGuidedCount = 0;
+  let ctaLabel = "";
   if (state.category === "Visitas Guiadas" && isTemporalFilterActive()) {
     atempGuidedCount = state.atemporales.filter((it) => {
       if (!isGuidedTourItem(it)) return false;
@@ -322,9 +333,21 @@ function renderList() {
       }
       return true;
     }).length;
+    ctaLabel = `🧭 Ver también las ${atempGuidedCount} visitas guiadas permanentes / con reserva ♾️`;
+  } else if (state.category === "Mercadillos" && isTemporalFilterActive()) {
+    atempGuidedCount = state.atemporales.filter((it) => {
+      if (it.category !== "Mercadillos") return false;
+      if (!matchesZone(it)) return false;
+      if (qNorm) {
+        const hay = normalizeStr(`${it.title} ${it.location} ${it.description} ${it.category} ${it.source}`);
+        if (!hay.includes(qNorm)) return false;
+      }
+      return true;
+    }).length;
+    ctaLabel = `🛍️ Ver todos los ${atempGuidedCount} mercadillos habituales ♾️`;
   }
   const guidedCtaHtml = atempGuidedCount > 0
-    ? `<div class="guided-cta-wrap"><button type="button" class="guided-cta-btn" id="showAllGuidedBtn">🧭 Ver también las ${atempGuidedCount} visitas guiadas permanentes / con reserva ♾️</button></div>`
+    ? `<div class="guided-cta-wrap"><button type="button" class="guided-cta-btn" id="showAllGuidedBtn">${escapeHtml(ctaLabel)}</button></div>`
     : "";
 
   const renderCardHtml = (item, descId) => {
@@ -394,7 +417,7 @@ function renderList() {
   });
 
   if (regularForDay.length) {
-    parts.push(`<div class="cat-group-header">♾️ Visitas guiadas regulares abiertas este día <span>(${regularForDay.length})</span></div>`);
+    parts.push(`<div class="cat-group-header">${regularHeaderLabel} <span>(${regularForDay.length})</span></div>`);
     regularForDay.forEach((item, idx) => {
       parts.push(renderCardHtml(item, `desc-reg-${idx}`));
     });
